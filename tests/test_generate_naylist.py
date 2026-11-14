@@ -222,14 +222,19 @@ class GeneratorTest(unittest.TestCase):
         (self.base / "o62" / "plugins").mkdir()
         schema = self.base / "o62" / "tools" / "schema"
         schema.mkdir(parents=True)
+        (self.base / "o62" / "CMakeLists.txt").write_text(
+            'option(UA_ENABLE_DEFAULT_OFF "x" OFF)\n', encoding="utf-8")
         (schema / "NodeIds.csv").write_text("Server,2253,Object\nServer_Feature,2300,Object\n"
-                                            "Server_DoIt,2400,Method\n", encoding="utf-8")
+                                            "Server_DoIt,2400,Method\nUnusedType,1100,ObjectType\n", encoding="utf-8")
         (src / "ns0.c").write_text(textwrap.dedent("""\
             use(UA_NS0ID_SERVER_DOIT);
             #ifdef UA_ENABLE_FEATURE
             use(UA_NS0ID_SERVER_FEATURE);
             #else
             UA_Server_deleteNode(server, UA_NODEID_NUMERIC(0, UA_NS0ID_SERVER_FEATURE), true);
+            #endif
+            #ifdef UA_ENABLE_DEFAULT_OFF
+            use(UA_NS0ID_UNUSEDTYPE);
             #endif
             """), encoding="utf-8")
         o62 = str(self.base / "o62")
@@ -238,8 +243,13 @@ class GeneratorTest(unittest.TestCase):
         self.assertIn("i=2300", listed)
         _, listed = self.run_tool("--open62541", o62, "-D", "UA_ENABLE_FEATURE=ON")
         self.assertNotIn("i=2300", listed)
-        _, listed = self.run_tool("--open62541", o62)  # unknown switch: kept
+        _, listed = self.run_tool("--open62541", o62)  # not declared: counts as on
         self.assertNotIn("i=2300", listed)
+        _, listed = self.run_tool("--open62541", o62, "-D", "UA_ENABLE_FEATURE=OFF")
+        self.assertIn("i=1100", listed)  # declared OFF by default, not passed
+        _, listed = self.run_tool("--open62541", o62, "-D", "UA_ENABLE_FEATURE=OFF", "-D",
+                                  "UA_ENABLE_DEFAULT_OFF=ON")
+        self.assertNotIn("i=1100", listed)
 
     def test_condition_values(self):
         d = {"UA_ENABLE_A": True, "UA_ENABLE_B": False}

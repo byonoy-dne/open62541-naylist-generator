@@ -44,6 +44,7 @@ ID_RE = re.compile(r"^(?:ns=(?P<ns>[^;]+);)?(?P<kind>[isgb])=(?P<value>.+)$", re
 NS0ID_RE = re.compile(r"\bUA_NS0ID_([A-Z0-9_]+)\b")
 # The server names some nodes only to delete them when a feature is off.
 DELETE_CALL_RE = re.compile(r"\b\w*[dD]eleteNode\s*\([^;]*;", re.S)
+OPTION_RE = re.compile(r'^\s*option\(\s*(UA_ENABLE_[A-Z0-9_]+)\s+"[^"]*"\s+(ON|OFF)\s*\)', re.M)
 DIRECTIVE_RE = re.compile(r"^\s*#\s*(if|ifdef|ifndef|elif|else|endif)\b(.*)$")
 TOKEN_RE = re.compile(r"defined|\|\||&&|!|\(|\)|[A-Za-z_][A-Za-z0-9_]*|\S+")
 
@@ -264,6 +265,12 @@ def read_keep_file(path):
     return keys
 
 
+def option_defaults(open62541_dir):
+    """The UA_ENABLE_* options open62541's CMakeLists.txt declares, with their defaults."""
+    text = (Path(open62541_dir) / "CMakeLists.txt").read_text(encoding="utf-8", errors="replace")
+    return {name: value == "ON" for name, value in OPTION_RE.findall(text)}
+
+
 def server_seeds(open62541_dir, defines):
     """NS0 nodes named in open62541's server sources (UA_NS0ID_*) outside #if blocks of features
     that are off, so a blacklist never removes a node the server's own namespace zero setup
@@ -351,7 +358,7 @@ def main(argv=None):
     parser.add_argument("--open62541", help="open62541 source tree: keep the NS0 nodes its server sources name")
     parser.add_argument("-D", "--define", action="append", default=[], metavar="UA_ENABLE_X[=ON|OFF]",
                         help="with --open62541: an open62541 build option and its state (repeatable); "
-                             "code under options not given counts as compiled in")
+                             "options not given take open62541's default, other macros count as on")
     parser.add_argument("--encodings", action="store_true",
                         help="keep the encoding objects of kept data types (open62541 decodes with its "
                              "compiled type tables and does not need them)")
@@ -383,7 +390,7 @@ def main(argv=None):
         return 2
     seeds |= explicit
     if args.open62541:
-        defines = {}
+        defines = option_defaults(args.open62541)
         for item in args.define:
             name, _, state = item.partition("=")
             defines[name.strip()] = state.strip().upper() not in ("OFF", "0", "FALSE", "NO")
