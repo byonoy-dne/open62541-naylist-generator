@@ -41,7 +41,8 @@ OPTIONAL = (UA, "i", 80)
 ROOT = (UA, "i", 84)
 
 ID_RE = re.compile(r"^(?:ns=(?P<ns>[^;]+);)?(?P<kind>[isgb])=(?P<value>.+)$", re.S)
-NS0ID_RE = re.compile(r"\bUA_NS0ID_([A-Z0-9_]+)\b")
+# UA_NS0ID_SERVER (1.3 and later) and UA_NS0ID(SERVER) (1.5).
+NS0ID_RE = re.compile(r"\bUA_NS0ID(?:_([A-Z0-9_]+)\b|\s*\(\s*([A-Z0-9_]+)\s*\))")
 # The server names some nodes only to delete them when a feature is off.
 DELETE_CALL_RE = re.compile(r"\b\w*[dD]eleteNode\s*\([^;]*;", re.S)
 OPTION_RE = re.compile(r'^\s*option\(\s*(UA_ENABLE_[A-Z0-9_]+)\s+"[^"]*"\s+(ON|OFF)\s*\)', re.M)
@@ -271,18 +272,24 @@ def option_defaults(open62541_dir):
     return {name: value == "ON" for name, value in OPTION_RE.findall(text)}
 
 
-def server_seeds(open62541_dir, defines):
+def server_seeds(open62541_dir, defines, nodeids=()):
     """NS0 nodes named in open62541's server sources (UA_NS0ID_*) outside #if blocks of features
     that are off, so a blacklist never removes a node the server's own namespace zero setup
     expects. `defines` maps UA_ENABLE_* names to True/False; names not in it count as unknown,
     which keeps their nodes."""
     base = Path(open62541_dir)
-    csv_path = base / "tools" / "schema" / "NodeIds.csv"
+    # The UA_NS0ID_* names come from tools/schema/NodeIds.csv, or for a FULL namespace zero
+    # from the NodeIds.csv of deps/ua-nodeset, which knows newer nodes.
+    csv_paths = [base / "tools" / "schema" / "NodeIds.csv",
+                 base / "deps" / "ua-nodeset" / "Schema" / "NodeIds.csv", *map(Path, nodeids)]
     names = {}
-    with open(csv_path, newline="", encoding="utf-8") as handle:
-        for row in csv.reader(handle):
-            if len(row) >= 2 and row[1].strip().isdigit():
-                names[row[0].strip().upper()] = int(row[1])
+    for csv_path in csv_paths:
+        if not csv_path.exists():
+            continue
+        with open(csv_path, newline="", encoding="utf-8") as handle:
+            for row in csv.reader(handle):
+                if len(row) >= 2 and row[1].strip().isdigit():
+                    names[row[0].strip().upper()] = int(row[1])
     seeds = set()
     for folder in ("src", "plugins"):
         for path in sorted((base / folder).rglob("*.[ch]")):
@@ -290,7 +297,8 @@ def server_seeds(open62541_dir, defines):
                 continue
             text = active_lines(path.read_text(encoding="utf-8", errors="replace"), defines)
             text = DELETE_CALL_RE.sub("", text)
-            for name in NS0ID_RE.findall(text):
+            for prefixed, macro in NS0ID_RE.findall(text):
+                name = prefixed or macro
                 if name in names:
                     seeds.add(make_key(UA, "i", names[name]))
     return seeds
@@ -359,6 +367,8 @@ def main(argv=None):
     parser.add_argument("-D", "--define", action="append", default=[], metavar="UA_ENABLE_X[=ON|OFF]",
                         help="with --open62541: an open62541 build option and its state (repeatable); "
                              "options not given take open62541's default, other macros count as on")
+    parser.add_argument("--nodeids", action="append", default=[],
+                        help="with --open62541: a further NodeIds.csv the UA_NS0ID_* names come from")
     parser.add_argument("--encodings", action="store_true",
                         help="keep the encoding objects of kept data types (open62541 decodes with its "
                              "compiled type tables and does not need them)")
@@ -394,7 +404,7 @@ def main(argv=None):
         for item in args.define:
             name, _, state = item.partition("=")
             defines[name.strip()] = state.strip().upper() not in ("OFF", "0", "FALSE", "NO")
-        server = {k for k in server_seeds(args.open62541, defines) if k in graph.nodes}
+        server = {k for k in server_seeds(args.open62541, defines, args.nodeids) if k in graph.nodes}
         log("open62541 server sources name %d NS0 nodes" % len(server))
         seeds |= server
     if args.all_refs:

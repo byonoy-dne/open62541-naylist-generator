@@ -227,7 +227,7 @@ class GeneratorTest(unittest.TestCase):
         (schema / "NodeIds.csv").write_text("Server,2253,Object\nServer_Feature,2300,Object\n"
                                             "Server_DoIt,2400,Method\nUnusedType,1100,ObjectType\n", encoding="utf-8")
         (src / "ns0.c").write_text(textwrap.dedent("""\
-            use(UA_NS0ID_SERVER_DOIT);
+            use(UA_NS0ID(SERVER_DOIT));
             #ifdef UA_ENABLE_FEATURE
             use(UA_NS0ID_SERVER_FEATURE);
             #else
