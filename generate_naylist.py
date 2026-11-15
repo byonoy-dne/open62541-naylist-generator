@@ -11,7 +11,8 @@ reference type / data type):
 - every hierarchical parent (so no kept node is orphaned) and, through HasSubtype, the
   supertype chain,
 - the targets of non-hierarchical forward references (type definition, modelling rule,
-  encodings, interfaces, ...) and every reference type used,
+  interfaces, ...; encodings and dictionary descriptions only with --encodings) and every
+  reference type used,
 - the DataType of variables and variable types, and the field types of data types,
 - of a type or an instance declaration: its instance declarations (children with a modelling
   rule); with --prune-optional, Optional ones only when a keep file names them,
@@ -27,8 +28,16 @@ from pathlib import Path
 
 UA = "http://opcfoundation.org/UA/"
 XSD = "{http://opcfoundation.org/UA/2011/03/UANodeSet.xsd}"
-NODE_TAGS = {"UAObject", "UAVariable", "UAMethod", "UAView", "UAObjectType", "UAVariableType",
-             "UAReferenceType", "UADataType"}
+NODE_TAGS = {
+    "UAObject",
+    "UAVariable",
+    "UAMethod",
+    "UAView",
+    "UAObjectType",
+    "UAVariableType",
+    "UAReferenceType",
+    "UADataType",
+}
 TYPE_TAGS = {"UAObjectType", "UAVariableType"}
 
 HIERARCHICAL_REFERENCES = (UA, "i", 33)
@@ -45,15 +54,16 @@ ID_RE = re.compile(r"^(?:ns=(?P<ns>[^;]+);)?(?P<kind>[isgb])=(?P<value>.+)$", re
 NS0ID_RE = re.compile(r"\bUA_NS0ID(?:_([A-Z0-9_]+)\b|\s*\(\s*([A-Z0-9_]+)\s*\))")
 # The server names some nodes only to delete them when a feature is off.
 DELETE_CALL_RE = re.compile(r"\b\w*[dD]eleteNode\s*\([^;]*;", re.S)
-OPTION_RE = re.compile(r'^\s*option\(\s*(UA_ENABLE_[A-Z0-9_]+)\s+"[^"]*"\s+(ON|OFF)\s*\)', re.M)
+OPTION_RE = re.compile(
+    r'^\s*option\(\s*(UA_ENABLE_[A-Z0-9_]+)\s+"[^"]*"\s+(ON|OFF)\s*\)', re.M
+)
 DIRECTIVE_RE = re.compile(r"^\s*#\s*(if|ifdef|ifndef|elif|else|endif)\b(.*)$")
 TOKEN_RE = re.compile(r"defined|\|\||&&|!|\(|\)|[A-Za-z_][A-Za-z0-9_]*|\S+")
 
 
 def condition_value(text, defines):
-    """Three-valued value of a #if expression: True, False or None (unknown). Only UA_ENABLE_*
-    macros are known; with them absent from `defines` they count as off when listed as off,
-    unknown otherwise."""
+    """Three-valued value of a #if expression: True, False or None (unknown). A macro takes its
+    value from `defines` and is unknown when absent; comparisons are unknown."""
     tokens = TOKEN_RE.findall(text.split("//", 1)[0].split("/*", 1)[0])
     pos = 0
 
@@ -106,7 +116,11 @@ def condition_value(text, defines):
         while peek() == "&&":
             take()
             other = primary()
-            value = False if value is False or other is False else (None if None in (value, other) else True)
+            value = (
+                False
+                if value is False or other is False
+                else (None if None in (value, other) else True)
+            )
         return value
 
     def disjunction():
@@ -114,7 +128,11 @@ def condition_value(text, defines):
         while peek() == "||":
             take()
             other = conjunction()
-            value = True if value is True or other is True else (None if None in (value, other) else False)
+            value = (
+                True
+                if value is True or other is True
+                else (None if None in (value, other) else False)
+            )
         return value
 
     return disjunction()
@@ -122,7 +140,8 @@ def condition_value(text, defines):
 
 def active_lines(text, defines):
     """The lines of a C file outside #if blocks known to be off. Unknown conditions count as on."""
-    stack = []  # (this branch active, some earlier branch of this group was surely taken)
+    # (this branch active, some earlier branch of this group was surely taken)
+    stack = []
     result = []
     for line in text.splitlines():
         m = DIRECTIVE_RE.match(line)
@@ -189,8 +208,13 @@ class Graph:
 
     def load(self, path, role):
         root = ET.parse(path).getroot()
-        uris = [UA] + [u.text.strip() for u in root.findall(XSD + "NamespaceUris/" + XSD + "Uri")]
-        aliases = {a.get("Alias"): a.text.strip() for a in root.findall(XSD + "Aliases/" + XSD + "Alias")}
+        uris = [UA] + [
+            u.text.strip() for u in root.findall(XSD + "NamespaceUris/" + XSD + "Uri")
+        ]
+        aliases = {
+            a.get("Alias"): a.text.strip()
+            for a in root.findall(XSD + "Aliases/" + XSD + "Alias")
+        }
 
         def resolve(text):
             text = (text or "").strip()
@@ -252,7 +276,9 @@ class Graph:
 
 def read_keep_file(path):
     keys = set()
-    for number, line in enumerate(Path(path).read_text(encoding="utf-8").splitlines(), 1):
+    for number, line in enumerate(
+        Path(path).read_text(encoding="utf-8").splitlines(), 1
+    ):
         line = line.split("#", 1)[0].strip()
         if not line:
             continue
@@ -261,14 +287,19 @@ def read_keep_file(path):
             raise ValueError("%s:%d: cannot parse node id %r" % (path, number, line))
         ns = m.group("ns")
         if ns is not None and ns.isdigit():
-            raise ValueError("%s:%d: name the namespace by URI, not by index: %r" % (path, number, line))
+            raise ValueError(
+                "%s:%d: name the namespace by URI, not by index: %r"
+                % (path, number, line)
+            )
         keys.add(make_key(ns or UA, m.group("kind"), m.group("value")))
     return keys
 
 
 def option_defaults(open62541_dir):
     """The UA_ENABLE_* options open62541's CMakeLists.txt declares, with their defaults."""
-    text = (Path(open62541_dir) / "CMakeLists.txt").read_text(encoding="utf-8", errors="replace")
+    text = (Path(open62541_dir) / "CMakeLists.txt").read_text(
+        encoding="utf-8", errors="replace"
+    )
     return {name: value == "ON" for name, value in OPTION_RE.findall(text)}
 
 
@@ -280,8 +311,11 @@ def server_seeds(open62541_dir, defines, nodeids=()):
     base = Path(open62541_dir)
     # The UA_NS0ID_* names come from tools/schema/NodeIds.csv, or for a FULL namespace zero
     # from the NodeIds.csv of deps/ua-nodeset, which knows newer nodes.
-    csv_paths = [base / "tools" / "schema" / "NodeIds.csv",
-                 base / "deps" / "ua-nodeset" / "Schema" / "NodeIds.csv", *map(Path, nodeids)]
+    csv_paths = [
+        base / "tools" / "schema" / "NodeIds.csv",
+        base / "deps" / "ua-nodeset" / "Schema" / "NodeIds.csv",
+        *map(Path, nodeids),
+    ]
     names = {}
     for csv_path in csv_paths:
         if not csv_path.exists():
@@ -293,9 +327,14 @@ def server_seeds(open62541_dir, defines, nodeids=()):
     seeds = set()
     for folder in ("src", "plugins"):
         for path in sorted((base / folder).rglob("*.[ch]")):
-            if defines.get("UA_ENABLE_PUBSUB") is False and "pubsub" in path.relative_to(base).parts:
+            if (
+                defines.get("UA_ENABLE_PUBSUB") is False
+                and "pubsub" in path.relative_to(base).parts
+            ):
                 continue
-            text = active_lines(path.read_text(encoding="utf-8", errors="replace"), defines)
+            text = active_lines(
+                path.read_text(encoding="utf-8", errors="replace"), defines
+            )
             text = DELETE_CALL_RE.sub("", text)
             for prefixed, macro in NS0ID_RE.findall(text):
                 name = prefixed or macro
@@ -350,7 +389,11 @@ def orphans(graph, kept, hierarchical):
     for key in kept:
         if key not in graph.nodes or key == ROOT:
             continue
-        parents = [src for ref, src in graph.inn.get(key, ()) if ref is None or ref in hierarchical]
+        parents = [
+            src
+            for ref, src in graph.inn.get(key, ())
+            if ref is None or ref in hierarchical
+        ]
         if parents and not any(p in kept for p in parents):
             result.append(key)
     return sorted(result, key=sort_key)
@@ -358,24 +401,57 @@ def orphans(graph, kept, hierarchical):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("full", nargs="+", help="application nodeset files, kept completely")
-    parser.add_argument("-d", "--dependency", action="append", default=[],
-                        help="nodeset file the application depends on (repeatable); its unused nodes are listed")
-    parser.add_argument("-k", "--keep", action="append", default=[],
-                        help="file of node ids to keep, one per line, namespaces by URI, '#' comments (repeatable)")
-    parser.add_argument("--open62541", help="open62541 source tree: keep the NS0 nodes its server sources name")
-    parser.add_argument("-D", "--define", action="append", default=[], metavar="UA_ENABLE_X[=ON|OFF]",
-                        help="with --open62541: an open62541 build option and its state (repeatable); "
-                             "options not given take open62541's default, other macros count as on")
-    parser.add_argument("--nodeids", action="append", default=[],
-                        help="with --open62541: a further NodeIds.csv the UA_NS0ID_* names come from")
-    parser.add_argument("--encodings", action="store_true",
-                        help="keep the encoding objects of kept data types (open62541 decodes with its "
-                             "compiled type tables and does not need them)")
-    parser.add_argument("--all-refs", action="store_true", help="keep every reference type")
+    parser.add_argument(
+        "full", nargs="+", help="application nodeset files, kept completely"
+    )
+    parser.add_argument(
+        "-d",
+        "--dependency",
+        action="append",
+        default=[],
+        help="nodeset file the application depends on (repeatable); its unused nodes are listed",
+    )
+    parser.add_argument(
+        "-k",
+        "--keep",
+        action="append",
+        default=[],
+        help="file of node ids to keep, one per line, namespaces by URI, '#' comments (repeatable)",
+    )
+    parser.add_argument(
+        "--open62541",
+        help="open62541 source tree: keep the NS0 nodes its server sources name",
+    )
+    parser.add_argument(
+        "-D",
+        "--define",
+        action="append",
+        default=[],
+        metavar="UA_ENABLE_X[=ON|OFF]",
+        help="with --open62541: an open62541 build option and its state (repeatable); "
+        "options not given take open62541's default, other macros count as on",
+    )
+    parser.add_argument(
+        "--nodeids",
+        action="append",
+        default=[],
+        help="with --open62541: a further NodeIds.csv the UA_NS0ID_* names come from",
+    )
+    parser.add_argument(
+        "--encodings",
+        action="store_true",
+        help="keep the encoding objects of kept data types (open62541 decodes with its "
+        "compiled type tables and does not need them)",
+    )
+    parser.add_argument(
+        "--all-refs", action="store_true", help="keep every reference type"
+    )
     parser.add_argument("--all-data", action="store_true", help="keep every data type")
-    parser.add_argument("--prune-optional", action="store_true",
-                        help="drop Optional instance declarations unless a keep file names them")
+    parser.add_argument(
+        "--prune-optional",
+        action="store_true",
+        help="drop Optional instance declarations unless a keep file names them",
+    )
     parser.add_argument("-o", "--output", help="output file (default: stdout)")
     parser.add_argument("-v", "--verbose", action="store_true")
     args = parser.parse_args(argv)
@@ -388,23 +464,38 @@ def main(argv=None):
     dependency_keys = []
     for path in args.dependency:
         dependency_keys.extend(graph.load(path, "dependency"))
-    log("application nodes: %d, dependency nodes: %d" % (len(seeds), len(dependency_keys)))
+    log(
+        "application nodes: %d, dependency nodes: %d"
+        % (len(seeds), len(dependency_keys))
+    )
 
     explicit = set()
     for path in args.keep:
         explicit.update(read_keep_file(path))
     unknown = sorted((k for k in explicit if k not in graph.nodes), key=sort_key)
     if unknown:
-        print("error: keep file names nodes no nodeset has: %s" % ", ".join(map(key_text, unknown)),
-              file=sys.stderr)
+        print(
+            "error: keep file names nodes no nodeset has: %s"
+            % ", ".join(map(key_text, unknown)),
+            file=sys.stderr,
+        )
         return 2
     seeds |= explicit
     if args.open62541:
         defines = option_defaults(args.open62541)
         for item in args.define:
             name, _, state = item.partition("=")
-            defines[name.strip()] = state.strip().upper() not in ("OFF", "0", "FALSE", "NO")
-        server = {k for k in server_seeds(args.open62541, defines, args.nodeids) if k in graph.nodes}
+            defines[name.strip()] = state.strip().upper() not in (
+                "OFF",
+                "0",
+                "FALSE",
+                "NO",
+            )
+        server = {
+            k
+            for k in server_seeds(args.open62541, defines, args.nodeids)
+            if k in graph.nodes
+        }
         log("open62541 server sources name %d NS0 nodes" % len(server))
         seeds |= server
     if args.all_refs:
@@ -415,8 +506,11 @@ def main(argv=None):
     kept = close(graph, seeds, explicit, args.prune_optional, args.encodings)
     missing = sorted(orphans(graph, kept, graph.hierarchical_types()), key=sort_key)
     if missing:
-        print("error: kept nodes whose parents are all outside the nodesets: %s"
-              % ", ".join(map(key_text, missing[:20])), file=sys.stderr)
+        print(
+            "error: kept nodes whose parents are all outside the nodesets: %s"
+            % ", ".join(map(key_text, missing[:20])),
+            file=sys.stderr,
+        )
         return 3
 
     nay = sorted({k for k in dependency_keys if k not in kept}, key=sort_key)
@@ -425,7 +519,10 @@ def main(argv=None):
         total, listed = per_uri.get(key[0], (0, 0))
         per_uri[key[0]] = (total + 1, listed + (key not in kept))
     for uri, (total, listed) in per_uri.items():
-        log("%-45s %5d nodes, %5d kept, %5d listed" % (uri, total, total - listed, listed))
+        log(
+            "%-45s %5d nodes, %5d kept, %5d listed"
+            % (uri, total, total - listed, listed)
+        )
 
     text = "".join(key_text(k) + "\n" for k in nay)
     if args.output:

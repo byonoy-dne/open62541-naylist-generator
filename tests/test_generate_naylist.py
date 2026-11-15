@@ -14,7 +14,8 @@ HEADER = '<?xml version="1.0" encoding="utf-8"?>\n<UANodeSet xmlns="http://opcfo
 # A tiny namespace zero: reference type hierarchy, BaseObjectType, a folder, an object type
 # with a mandatory, an optional and a placeholder child, a server object with a component and
 # a method with arguments, and a data type with an encoding.
-NS0 = HEADER + textwrap.dedent("""\
+NS0 = HEADER + textwrap.dedent(
+    """\
   <Aliases>
     <Alias Alias="HasSubtype">i=45</Alias>
     <Alias Alias="HasComponent">i=47</Alias>
@@ -130,10 +131,12 @@ NS0 = HEADER + textwrap.dedent("""\
   </UADataType>
   <UAObject NodeId="i=298" BrowseName="Default Binary"/>
 </UANodeSet>
-""")
+"""
+)
 
 # An application nodeset: one widget under Objects, defining its own namespace.
-APP = HEADER + textwrap.dedent("""\
+APP = HEADER + textwrap.dedent(
+    """\
   <NamespaceUris><Uri>urn:test:app</Uri></NamespaceUris>
   <UAObject NodeId="ns=1;i=1" BrowseName="1:MyWidget" ParentNodeId="i=85">
     <References>
@@ -142,7 +145,8 @@ APP = HEADER + textwrap.dedent("""\
     </References>
   </UAObject>
 </UANodeSet>
-""")
+"""
+)
 
 
 class GeneratorTest(unittest.TestCase):
@@ -167,7 +171,16 @@ class GeneratorTest(unittest.TestCase):
     def test_type_and_mandatory_children_kept(self):
         code, listed = self.run_tool()
         self.assertEqual(code, 0)
-        for kept in ("i=1000", "i=1001", "i=1003", "i=58", "i=85", "i=84", "i=78", "i=11508"):
+        for kept in (
+            "i=1000",
+            "i=1001",
+            "i=1003",
+            "i=58",
+            "i=85",
+            "i=84",
+            "i=78",
+            "i=11508",
+        ):
             self.assertNotIn(kept, listed)
         self.assertIn("i=1100", listed)
 
@@ -223,10 +236,16 @@ class GeneratorTest(unittest.TestCase):
         schema = self.base / "o62" / "tools" / "schema"
         schema.mkdir(parents=True)
         (self.base / "o62" / "CMakeLists.txt").write_text(
-            'option(UA_ENABLE_DEFAULT_OFF "x" OFF)\n', encoding="utf-8")
-        (schema / "NodeIds.csv").write_text("Server,2253,Object\nServer_Feature,2300,Object\n"
-                                            "Server_DoIt,2400,Method\nUnusedType,1100,ObjectType\n", encoding="utf-8")
-        (src / "ns0.c").write_text(textwrap.dedent("""\
+            'option(UA_ENABLE_DEFAULT_OFF "x" OFF)\n', encoding="utf-8"
+        )
+        (schema / "NodeIds.csv").write_text(
+            "Server,2253,Object\nServer_Feature,2300,Object\n"
+            "Server_DoIt,2400,Method\nUnusedType,1100,ObjectType\n",
+            encoding="utf-8",
+        )
+        (src / "ns0.c").write_text(
+            textwrap.dedent(
+                """\
             use(UA_NS0ID(SERVER_DOIT));
             #ifdef UA_ENABLE_FEATURE
             use(UA_NS0ID_SERVER_FEATURE);
@@ -236,7 +255,10 @@ class GeneratorTest(unittest.TestCase):
             #ifdef UA_ENABLE_DEFAULT_OFF
             use(UA_NS0ID_UNUSEDTYPE);
             #endif
-            """), encoding="utf-8")
+            """
+            ),
+            encoding="utf-8",
+        )
         o62 = str(self.base / "o62")
         _, listed = self.run_tool("--open62541", o62, "-D", "UA_ENABLE_FEATURE=OFF")
         self.assertNotIn("i=2400", listed)
@@ -247,17 +269,29 @@ class GeneratorTest(unittest.TestCase):
         self.assertNotIn("i=2300", listed)
         _, listed = self.run_tool("--open62541", o62, "-D", "UA_ENABLE_FEATURE=OFF")
         self.assertIn("i=1100", listed)  # declared OFF by default, not passed
-        _, listed = self.run_tool("--open62541", o62, "-D", "UA_ENABLE_FEATURE=OFF", "-D",
-                                  "UA_ENABLE_DEFAULT_OFF=ON")
+        _, listed = self.run_tool(
+            "--open62541",
+            o62,
+            "-D",
+            "UA_ENABLE_FEATURE=OFF",
+            "-D",
+            "UA_ENABLE_DEFAULT_OFF=ON",
+        )
         self.assertNotIn("i=1100", listed)
 
     def test_condition_values(self):
         d = {"UA_ENABLE_A": True, "UA_ENABLE_B": False}
-        self.assertTrue(g.condition_value("defined(UA_ENABLE_A) && !defined(UA_ENABLE_B)", d))
+        self.assertTrue(
+            g.condition_value("defined(UA_ENABLE_A) && !defined(UA_ENABLE_B)", d)
+        )
         self.assertFalse(g.condition_value("defined(UA_ENABLE_B)", d))
         self.assertIsNone(g.condition_value("defined(UA_ENABLE_C)", d))
-        self.assertFalse(g.condition_value("defined(UA_ENABLE_B) && defined(UA_ENABLE_C)", d))
-        self.assertTrue(g.condition_value("defined(UA_ENABLE_A) || defined(UA_ENABLE_C)", d))
+        self.assertFalse(
+            g.condition_value("defined(UA_ENABLE_B) && defined(UA_ENABLE_C)", d)
+        )
+        self.assertTrue(
+            g.condition_value("defined(UA_ENABLE_A) || defined(UA_ENABLE_C)", d)
+        )
         self.assertIsNone(g.condition_value("UA_MULTITHREADING >= 100", d))
 
     def test_output_unchanged_file_not_rewritten(self):
