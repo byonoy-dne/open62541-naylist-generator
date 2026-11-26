@@ -432,6 +432,14 @@ def main(argv=None):
         "options not given take open62541's default, other macros count as on",
     )
     parser.add_argument(
+        "--not-seeds",
+        action="append",
+        default=[],
+        metavar="FILE",
+        help="with --open62541: file of NS0 node ids the server sources name only as "
+        "identifiers (e.g. certificate group ids), not seeded from the sources (repeatable)",
+    )
+    parser.add_argument(
         "--nodeids",
         action="append",
         default=[],
@@ -491,10 +499,13 @@ def main(argv=None):
                 "FALSE",
                 "NO",
             )
+        not_seeds = set()
+        for path in args.not_seeds:
+            not_seeds.update(read_keep_file(path))
         server = {
             k
             for k in server_seeds(args.open62541, defines, args.nodeids)
-            if k in graph.nodes
+            if k in graph.nodes and k not in not_seeds
         }
         log("open62541 server sources name %d NS0 nodes" % len(server))
         seeds |= server

@@ -278,6 +278,12 @@ class GeneratorTest(unittest.TestCase):
             "UA_ENABLE_DEFAULT_OFF=ON",
         )
         self.assertNotIn("i=1100", listed)
+        not_seeds = self.base / "not_seeds.txt"
+        not_seeds.write_text("i=2400\n", encoding="utf-8")
+        _, listed = self.run_tool(
+            "--open62541", o62, "-D", "UA_ENABLE_FEATURE=OFF", "--not-seeds", str(not_seeds)
+        )
+        self.assertIn("i=2400", listed)
 
     def test_condition_values(self):
         d = {"UA_ENABLE_A": True, "UA_ENABLE_B": False}

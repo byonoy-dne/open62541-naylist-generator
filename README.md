@@ -17,6 +17,8 @@ Seeds:
 - with `--open62541 <source tree>`: the NS0 nodes open62541's server sources name
   (`UA_NS0ID_*`), skipping code under `#if` blocks of options given as off (`-D UA_ENABLE_X=OFF`)
   and nodes the server names only to delete them. Options not given count as compiled in.
+  `--not-seeds <file>` names NS0 nodes the sources use only as identifiers (1.5's certificate
+  group ids, for instance), which then are not seeds.
 - with `--all-refs` / `--all-data`: every reference type / data type.
 
 From each kept node it follows:

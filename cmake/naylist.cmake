@@ -4,6 +4,7 @@
 #                  [KEEP <file>...]                 node ids to keep, one per line
 #                  [OPEN62541 <dir>]                keep the NS0 nodes open62541's server sources name
 #                  [DEFINES <UA_ENABLE_X=ON|OFF>...] open62541 build options, for OPEN62541
+#                  [NOT_SEEDS <file>...]            NS0 ids the sources name only as identifiers
 #                  [ALL_REFS] [ALL_DATA] [PRUNE_OPTIONAL] [ENCODINGS]
 #                  [PYTHON <interpreter>])
 #
@@ -15,7 +16,7 @@ set(NAYLIST_GENERATOR "${CMAKE_CURRENT_LIST_DIR}/../generate_naylist.py" CACHE I
 
 function(naylist_generate)
     cmake_parse_arguments(NL "ALL_REFS;ALL_DATA;PRUNE_OPTIONAL;ENCODINGS" "OUTPUT;OPEN62541;PYTHON"
-                          "FULL;DEPENDENCIES;KEEP;DEFINES" ${ARGN})
+                          "FULL;DEPENDENCIES;KEEP;DEFINES;NOT_SEEDS" ${ARGN})
     if(NOT NL_OUTPUT OR NOT NL_FULL OR NOT NL_DEPENDENCIES)
         message(FATAL_ERROR "naylist_generate: OUTPUT, FULL and DEPENDENCIES are required")
     endif()
@@ -37,6 +38,10 @@ function(naylist_generate)
         list(APPEND inputs "${NL_OPEN62541}/tools/schema/NodeIds.csv" "${NL_OPEN62541}/CMakeLists.txt")
         foreach(define IN LISTS NL_DEFINES)
             list(APPEND command -D "${define}")
+        endforeach()
+        foreach(file IN LISTS NL_NOT_SEEDS)
+            list(APPEND command --not-seeds "${file}")
+            list(APPEND inputs "${file}")
         endforeach()
     endif()
     foreach(flag ALL_REFS ALL_DATA PRUNE_OPTIONAL ENCODINGS)
