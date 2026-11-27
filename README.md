@@ -84,3 +84,7 @@ entries to the right namespace. Still needed as of open62541 1.5.10.
 ```
 python3 -m unittest discover -s tests
 ```
+
+## License
+
+Mozilla Public License 2.0 (`LICENSE`), the same as open62541.
